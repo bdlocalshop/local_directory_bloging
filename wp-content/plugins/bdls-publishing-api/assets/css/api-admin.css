@@ -1,0 +1,104 @@
+.bdls-api-wrap {
+	max-width: 1180px;
+}
+
+.bdls-api-panel {
+	background: #FFFFFF;
+	border: 1px solid #DCDCDC;
+	border-radius: 6px;
+	padding: 18px 20px;
+	margin: 18px 0;
+}
+
+.bdls-api-panel h2 {
+	margin-top: 0;
+}
+
+.bdls-api-panel__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 12px;
+}
+
+.bdls-api-secret-banner {
+	background: #ECF8F2;
+	border: 1px solid #0F7A4D;
+	border-left-width: 4px;
+	border-radius: 6px;
+	padding: 16px 20px;
+	margin: 16px 0;
+}
+
+.bdls-api-secret-banner h2 {
+	margin: 0 0 8px;
+	color: #0B5E3B;
+}
+
+.bdls-api-secret-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+}
+
+.bdls-api-secret-row code {
+	font-size: 13px;
+	padding: 6px 10px;
+	background: #FFFFFF;
+	border: 1px solid #CBD5E1;
+	border-radius: 4px;
+	user-select: all;
+}
+
+.bdls-perm-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+	gap: 10px;
+}
+
+.bdls-perm-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 8px 10px;
+	border: 1px solid #E2E8F0;
+	border-radius: 4px;
+	background: #F8FAFC;
+}
+
+.bdls-perm-item small {
+	display: block;
+	margin-top: 2px;
+	color: #475569;
+}
+
+.bdls-perm-chip {
+	display: inline-block;
+	margin: 2px 3px 2px 0;
+	font-size: 11px;
+}
+
+.bdls-status-badge {
+	display: inline-block;
+	padding: 2px 8px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.bdls-status-badge--active {
+	background: #ECF8F2;
+	color: #0B5E3B;
+}
+
+.bdls-status-badge--revoked {
+	background: #FEE2E2;
+	color: #991B1B;
+}
+
+.bdls-status-badge--expired {
+	background: #FEF3C7;
+	color: #92400E;
+}

@@ -1,0 +1,113 @@
+.bdls-admin-wrap {
+	max-width: 1120px;
+}
+
+.bdls-admin-stats {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+	gap: 16px;
+	margin: 20px 0;
+}
+
+.bdls-stat-card {
+	display: flex;
+	flex-direction: column;
+	padding: 18px 20px;
+	background: #FFFFFF;
+	border: 1px solid #DCDCDC;
+	border-left: 4px solid #0F7A4D;
+	border-radius: 6px;
+	text-decoration: none;
+	color: #0F1E36;
+}
+
+.bdls-stat-card:hover {
+	background: #ECF8F2;
+	border-color: #0F7A4D;
+}
+
+.bdls-stat-card__value {
+	font-size: 28px;
+	font-weight: 700;
+	line-height: 1.2;
+}
+
+.bdls-stat-card__label {
+	margin-top: 4px;
+	font-size: 13px;
+	color: #475569;
+}
+
+.bdls-admin-panels {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+	gap: 18px;
+}
+
+.bdls-admin-panel {
+	background: #FFFFFF;
+	border: 1px solid #DCDCDC;
+	border-radius: 6px;
+	padding: 18px 20px;
+}
+
+.bdls-admin-panel h2 {
+	margin-top: 0;
+}
+
+.bdls-admin-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.bdls-metabox__status {
+	padding: 8px 10px;
+	background: #F8FAFC;
+	border-left: 3px solid #0F7A4D;
+}
+
+.bdls-badge-ok,
+.bdls-badge-partial,
+.bdls-badge-muted {
+	display: inline-block;
+	padding: 2px 8px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.bdls-badge-ok {
+	background: #ECF8F2;
+	color: #0B5E3B;
+}
+
+.bdls-badge-partial {
+	background: #FEF3C7;
+	color: #92400E;
+}
+
+.bdls-badge-muted {
+	background: #F1F5F9;
+	color: #475569;
+}
+
+.bdls-media-preview {
+	margin-bottom: 10px;
+	border: 1px solid #DCDCDC;
+	border-radius: 4px;
+	overflow: hidden;
+	background: #F8FAFC;
+}
+
+.bdls-media-preview img {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+.bdls-media-buttons {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}

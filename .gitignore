@@ -1,0 +1,55 @@
+# Secrets and environment-specific configuration
+wp-config.php
+.htaccess
+.env
+.env.*
+*.local.php
+
+# WordPress core files (managed outside custom repo)
+/wp-admin/
+/wp-includes/
+/index.php
+/license.txt
+/readme.html
+/wp-activate.php
+/wp-blog-header.php
+/wp-comments-post.php
+/wp-config-sample.php
+/wp-cron.php
+/wp-links-opml.php
+/wp-load.php
+/wp-login.php
+/wp-mail.php
+/wp-settings.php
+/wp-signup.php
+/wp-trackback.php
+/xmlrpc.php
+
+# WordPress runtime, uploads, cache, and logs
+/wp-content/*
+!/wp-content/themes/
+!/wp-content/plugins/
+
+# Ignore default/third-party themes and plugins; track only BDLocalShop custom components
+/wp-content/themes/*
+!/wp-content/themes/bdls-theme/
+
+/wp-content/plugins/*
+!/wp-content/plugins/bdls-core/
+!/wp-content/plugins/bdls-article-manager/
+!/wp-content/plugins/bdls-publishing-api/
+
+# Dependencies, build artifacts, and temp files
+vendor/
+node_modules/
+*.log
+*.tmp
+*.bak
+*.zip
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/

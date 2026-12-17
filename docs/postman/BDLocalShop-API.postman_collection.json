@@ -1,0 +1,849 @@
+{
+  "info": {
+    "_postman_id": "bd15a001-0000-4000-8000-bd10ca154001",
+    "name": "BDLocalShop Publishing API (bdls/v1)",
+    "description": "Complete Postman v2.1 collection for the BDLocalShop External Publishing REST API (`/wp-json/bdls/v1/`). Includes authentication, metadata discovery, WordPress Media Library uploads, bilingual article CRUD, Asia/Dhaka scheduling, idempotency, and error response examples.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "X-BDLS-API-Key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{api_key}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost/BDLocalShop/wp-json/bdls/v1",
+      "type": "string",
+      "description": "Local XAMPP URL. Set to https://bdlocalshop.com/wp-json/bdls/v1 for production."
+    },
+    {
+      "key": "api_key",
+      "value": "REPLACE_WITH_BDLS_API_KEY",
+      "type": "string",
+      "description": "Scoped API key generated under WordPress Admin -> BD Local Shop -> API Management."
+    },
+    {
+      "key": "article_id",
+      "value": "1",
+      "type": "string",
+      "description": "Target WordPress article ID (populated automatically on POST /articles)."
+    },
+    {
+      "key": "media_id",
+      "value": "1",
+      "type": "string",
+      "description": "Target WordPress Media Library ID (populated automatically on POST /media)."
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health & Metadata",
+      "description": "Public health check and authenticated language, category, and tag discovery endpoints.",
+      "item": [
+        {
+          "name": "Health Check (Public)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Public non-sensitive health check (30 req/min per IP)."
+          },
+          "response": [
+            {
+              "name": "200 Healthy",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=UTF-8"
+                },
+                {
+                  "key": "X-RateLimit-Limit",
+                  "value": "30"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"BDLocalShop Publishing API is healthy.\",\n  \"data\": {\n    \"status\": \"ok\",\n    \"service\": \"bdlocalshop-publishing-api\",\n    \"version\": \"0.1.0\",\n    \"timezone\": \"Asia/Dhaka\",\n    \"timestamp\": \"2026-12-17T16:45:00+00:00\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "List Languages",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/languages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "languages"
+              ]
+            },
+            "description": "Requires languages:read permission."
+          },
+          "response": [
+            {
+              "name": "200 Supported Languages",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=UTF-8"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Supported languages retrieved.\",\n  \"data\": {\n    \"default_language\": \"bn\",\n    \"polylang_active\": true,\n    \"languages\": [\n      {\n        \"code\": \"bn\",\n        \"name\": \"বাংলা (Bangla)\",\n        \"locale\": \"bn_BD\",\n        \"is_default\": true,\n        \"configured\": true\n      },\n      {\n        \"code\": \"en\",\n        \"name\": \"English\",\n        \"locale\": \"en_US\",\n        \"is_default\": false,\n        \"configured\": true\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "List Categories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/categories?page=1&per_page=20&hide_empty=false",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "categories"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "20"
+                },
+                {
+                  "key": "hide_empty",
+                  "value": "false"
+                }
+              ]
+            },
+            "description": "Requires categories:read permission."
+          },
+          "response": [
+            {
+              "name": "200 Categories",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=UTF-8"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Categories retrieved.\",\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": 2,\n        \"name\": \"Local Business Stories\",\n        \"slug\": \"local-business-stories\",\n        \"description\": \"Local stories across Bangladesh.\",\n        \"parent\": 0,\n        \"count\": 5,\n        \"language\": \"bn\"\n      }\n    ],\n    \"pagination\": {\n      \"page\": 1,\n      \"per_page\": 20,\n      \"total\": 1,\n      \"total_pages\": 1\n    },\n    \"filters\": {\n      \"language\": null,\n      \"search\": null,\n      \"hide_empty\": false\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "List Tags",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/tags?page=1&per_page=20&hide_empty=false",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tags"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "20"
+                },
+                {
+                  "key": "hide_empty",
+                  "value": "false"
+                }
+              ]
+            },
+            "description": "Requires tags:read permission."
+          },
+          "response": [
+            {
+              "name": "200 Tags",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=UTF-8"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Tags retrieved.\",\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": 3,\n        \"name\": \"Dhaka\",\n        \"slug\": \"dhaka\",\n        \"description\": \"Businesses in Dhaka.\",\n        \"parent\": 0,\n        \"count\": 4,\n        \"language\": \"bn\"\n      }\n    ],\n    \"pagination\": {\n      \"page\": 1,\n      \"per_page\": 20,\n      \"total\": 1,\n      \"total_pages\": 1\n    },\n    \"filters\": {\n      \"language\": null,\n      \"search\": null,\n      \"hide_empty\": false\n    }\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Media",
+      "description": "WordPress Media Library uploads (JPG/JPEG/PNG/WebP) and metadata retrieval.",
+      "item": [
+        {
+          "name": "Upload Image (multipart/form-data)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (pm.response.code === 201 && body && body.data && body.data.media_id) {",
+                  "  pm.collectionVariables.set('media_id', String(body.data.media_id));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "Select a JPG, JPEG, PNG, or WebP image file."
+                },
+                {
+                  "key": "alt_text",
+                  "value": "Dhaka local handicraft storefront",
+                  "type": "text"
+                },
+                {
+                  "key": "title",
+                  "value": "Dhaka Shop Storefront",
+                  "type": "text"
+                },
+                {
+                  "key": "caption",
+                  "value": "Verified local business banner.",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/media",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "media"
+              ]
+            },
+            "description": "Requires media:upload scope and upload_files WP capability."
+          },
+          "response": [
+            {
+              "name": "201 Uploaded",
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=UTF-8"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Media uploaded successfully.\",\n  \"data\": {\n    \"media_id\": 15,\n    \"url\": \"https://bdlocalshop.com/wp-content/uploads/2026/12/dhaka-shop.webp\",\n    \"filename\": \"dhaka-shop.webp\",\n    \"mime_type\": \"image/webp\",\n    \"alt_text\": \"Dhaka local handicraft storefront\",\n    \"title\": \"Dhaka Shop Storefront\",\n    \"caption\": \"Verified local business banner.\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Media by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/media/{{media_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "media",
+                "{{media_id}}"
+              ]
+            },
+            "description": "Requires media:read permission."
+          },
+          "response": [
+            {
+              "name": "200 Media Details",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=UTF-8"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Media retrieved successfully.\",\n  \"data\": {\n    \"media_id\": 15,\n    \"url\": \"https://bdlocalshop.com/wp-content/uploads/2026/12/dhaka-shop.webp\",\n    \"filename\": \"dhaka-shop.webp\",\n    \"mime_type\": \"image/webp\",\n    \"alt_text\": \"Dhaka local handicraft storefront\",\n    \"title\": \"Dhaka Shop Storefront\",\n    \"caption\": \"Verified local business banner.\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Articles",
+      "description": "Create, list, inspect, partially update, and trash articles.",
+      "item": [
+        {
+          "name": "Create Bangla Draft Article",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if ((pm.response.code === 201 || pm.response.code === 200) && body && body.data && body.data.id) {",
+                  "  pm.collectionVariables.set('article_id', String(body.data.id));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "postman-bn-draft-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"ঢাকার ঐতিহ্যবাহী স্থানীয় ব্যবসা\",\n  \"content\": \"<p>স্থানীয় ব্যবসায়ীদের বিশ্বস্ত গল্প ও পরিচিতি।</p>\",\n  \"excerpt\": \"ঢাকার স্থানীয় ব্যবসা পরিচিতি।\",\n  \"language\": \"bn\",\n  \"status\": \"draft\",\n  \"categories\": [2],\n  \"tags\": [3],\n  \"featured_media\": {{media_id}},\n  \"seo_title\": \"ঢাকার ঐতিহ্যবাহী স্থানীয় ব্যবসা | BDLocalShop\",\n  \"seo_description\": \"স্থানীয় মানুষের সাথে বিশ্বাসের সাথে ব্যবসা করুন।\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/articles",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "articles"
+              ]
+            },
+            "description": "Requires articles:create permission."
+          },
+          "response": [
+            {
+              "name": "201 Article Created",
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=UTF-8"
+                },
+                {
+                  "key": "X-BDLS-Idempotency-Retention",
+                  "value": "86400"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Article created successfully.\",\n  \"data\": {\n    \"id\": 42,\n    \"title\": \"ঢাকার ঐতিহ্যবাহী স্থানীয় ব্যবসা\",\n    \"slug\": \"article-42\",\n    \"content\": \"<p>স্থানীয় ব্যবসায়ীদের বিশ্বস্ত গল্প ও পরিচিতি।</p>\",\n    \"excerpt\": \"ঢাকার স্থানীয় ব্যবসা পরিচিতি।\",\n    \"status\": \"draft\",\n    \"language\": \"bn\",\n    \"categories\": [2],\n    \"tags\": [3],\n    \"featured_media\": {\n      \"media_id\": 15,\n      \"url\": \"https://bdlocalshop.com/wp-content/uploads/2026/12/dhaka-shop.webp\",\n      \"filename\": \"dhaka-shop.webp\",\n      \"mime_type\": \"image/webp\",\n      \"alt_text\": \"Dhaka local handicraft storefront\",\n      \"title\": \"Dhaka Shop Storefront\",\n      \"caption\": \"Verified local business banner.\"\n    },\n    \"published_at\": null,\n    \"scheduled_at\": null,\n    \"modified_at\": \"2026-12-17T22:45:00+06:00\",\n    \"url\": \"https://bdlocalshop.com/?p=42\",\n    \"seo\": {\n      \"title\": \"ঢাকার ঐতিহ্যবাহী স্থানীয় ব্যবসা | BDLocalShop\",\n      \"description\": \"স্থানীয় মানুষের সাথে বিশ্বাসের সাথে ব্যবসা করুন।\"\n    },\n    \"translations\": {}\n  }\n}"
+            },
+            {
+              "name": "200 Idempotent Replay",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=UTF-8"
+                },
+                {
+                  "key": "X-BDLS-Idempotent-Replay",
+                  "value": "true"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Idempotent replay: existing article returned.\",\n  \"data\": {\n    \"id\": 42,\n    \"status\": \"draft\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create & Publish Immediately",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if ((pm.response.code === 201 || pm.response.code === 200) && body && body.data && body.data.id) {",
+                  "  pm.collectionVariables.set('article_id', String(body.data.id));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "postman-en-publish-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Trusted Local Shops in Old Dhaka\",\n  \"content\": \"<p>Discover local businesses and support community commerce.</p>\",\n  \"excerpt\": \"Guide to trusted Old Dhaka merchants.\",\n  \"language\": \"en\",\n  \"status\": \"publish\",\n  \"categories\": [2],\n  \"tags\": [3],\n  \"featured_media\": {{media_id}},\n  \"seo_title\": \"Trusted Local Shops in Old Dhaka | BDLocalShop\",\n  \"seo_description\": \"Support local Bangladeshi businesses.\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/articles",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "articles"
+              ]
+            },
+            "description": "Requires articles:create AND articles:publish permissions."
+          },
+          "response": []
+        },
+        {
+          "name": "List Articles",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/articles?page=1&per_page=10&status=publish&orderby=date&order=DESC",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "articles"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "10"
+                },
+                {
+                  "key": "status",
+                  "value": "publish"
+                },
+                {
+                  "key": "orderby",
+                  "value": "date"
+                },
+                {
+                  "key": "order",
+                  "value": "DESC"
+                }
+              ]
+            },
+            "description": "Requires articles:read permission."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Single Article",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/articles/{{article_id}}?include_internal=true",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "articles",
+                "{{article_id}}"
+              ],
+              "query": [
+                {
+                  "key": "include_internal",
+                  "value": "true"
+                }
+              ]
+            },
+            "description": "Requires articles:read permission."
+          },
+          "response": []
+        },
+        {
+          "name": "Partial Update Article",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Updated Local Business Feature\",\n  \"seo_title\": \"Updated Local Business Feature | BDLocalShop\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/articles/{{article_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "articles",
+                "{{article_id}}"
+              ]
+            },
+            "description": "Requires articles:update permission. Omitted fields remain unchanged."
+          },
+          "response": []
+        },
+        {
+          "name": "Move Article to Trash",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/articles/{{article_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "articles",
+                "{{article_id}}"
+              ]
+            },
+            "description": "Requires articles:delete permission. Moves article to WordPress trash (permanent deletion is disabled in v1.0)."
+          },
+          "response": [
+            {
+              "name": "200 Moved to Trash",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=UTF-8"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Article moved to trash.\",\n  \"data\": {\n    \"id\": 42,\n    \"status\": \"trash\",\n    \"already_trashed\": false\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Scheduling (Asia/Dhaka)",
+      "description": "Future scheduling, rescheduling, and cancellation using ISO 8601 dates normalized to Asia/Dhaka.",
+      "item": [
+        {
+          "name": "Schedule Future Article",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if ((pm.response.code === 201 || pm.response.code === 200) && body && body.data && body.data.id) {",
+                  "  pm.collectionVariables.set('article_id', String(body.data.id));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "postman-schedule-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Scheduled Dhaka Business Spotlight\",\n  \"content\": \"<p>Scheduled for future publication in Asia/Dhaka timezone.</p>\",\n  \"language\": \"en\",\n  \"status\": \"future\",\n  \"scheduled_at\": \"2027-01-15T10:30:00+06:00\",\n  \"categories\": [2],\n  \"tags\": [3]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/articles",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "articles"
+              ]
+            },
+            "description": "Requires articles:create AND articles:schedule permissions."
+          },
+          "response": []
+        },
+        {
+          "name": "Reschedule Future Article",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"future\",\n  \"scheduled_at\": \"2027-02-01T14:00:00+06:00\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/articles/{{article_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "articles",
+                "{{article_id}}"
+              ]
+            },
+            "description": "Updates scheduled publication timestamp and resets WordPress cron event."
+          },
+          "response": []
+        },
+        {
+          "name": "Cancel Schedule (Return to Draft)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scheduled_at\": null\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/articles/{{article_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "articles",
+                "{{article_id}}"
+              ]
+            },
+            "description": "Cancels future scheduling cleanly and clears WordPress publish_future_post cron."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Error Examples",
+      "description": "Standardized error responses for missing credentials, insufficient permissions, validation failures, conflicts, and disabled permanent deletion.",
+      "item": [
+        {
+          "name": "401 Missing API Key",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/languages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "languages"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "401 Missing Key",
+              "status": "Unauthorized",
+              "code": 401,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=UTF-8"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"code\": \"bdls_missing_api_key\",\n  \"message\": \"Missing X-BDLS-API-Key authentication header.\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "422 Validation Error (Empty Title & Content)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"\",\n  \"content\": \"\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/articles",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "articles"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "422 Field Validation Details",
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=UTF-8"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"code\": \"bdls_validation_failed\",\n  \"message\": \"Article validation failed.\",\n  \"details\": {\n    \"title\": \"Article title is required and cannot be empty.\",\n    \"content\": \"Article content cannot be empty.\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "409 Idempotency Payload Conflict",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "postman-bn-draft-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Different Payload With Reused Idempotency Key\",\n  \"content\": \"<p>Should trigger 409 conflict.</p>\",\n  \"status\": \"draft\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/articles",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "articles"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "409 Conflict",
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=UTF-8"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"code\": \"bdls_idempotency_conflict\",\n  \"message\": \"Idempotency-Key has already been used with a different request payload.\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "422 Permanent Delete Disabled (?force=true)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/articles/{{article_id}}?force=true",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "articles",
+                "{{article_id}}"
+              ],
+              "query": [
+                {
+                  "key": "force",
+                  "value": "true"
+                }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "422 Permanent Delete Disabled",
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=UTF-8"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"code\": \"bdls_permanent_delete_disabled\",\n  \"message\": \"Permanent deletion is not permitted; articles are moved to WordPress trash.\"\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

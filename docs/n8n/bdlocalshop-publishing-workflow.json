@@ -1,0 +1,615 @@
+{
+  "name": "BDLocalShop Bilingual Article Publishing Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bdlocalshop-publish",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b1a00001-0000-4000-8000-000000000001",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1120,
+        240
+      ],
+      "webhookId": "bdlocalshop-publish-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.body ?? $input.first().json ?? {};\n\nconst allowedLanguages = ['bn', 'en'];\nconst language = allowedLanguages.includes(String(raw.language || '').toLowerCase())\n  ? String(raw.language).toLowerCase()\n  : 'bn';\n\nconst allowedStatuses = ['draft', 'pending', 'publish', 'future'];\nlet status = String(raw.status || 'draft').toLowerCase();\nif (!allowedStatuses.includes(status)) {\n  status = 'draft';\n}\n\nconst title = String(raw.title || '').trim();\nconst content = String(raw.content || '').trim();\nif (!title || !content) {\n  throw new Error('Both title and content are required to publish to BDLocalShop.');\n}\n\nlet scheduledAt = null;\nif (status === 'future') {\n  if (!raw.scheduled_at || String(raw.scheduled_at).trim() === '') {\n    throw new Error('scheduled_at (ISO 8601 with timezone offset, e.g. +06:00) is required when status is future.');\n  }\n  scheduledAt = String(raw.scheduled_at).trim();\n}\n\nconst slugSeed = title\n  .toLowerCase()\n  .replace(/[^a-z0-9]+/g, '-')\n  .replace(/^-+|-+$/g, '')\n  .slice(0, 32) || 'article';\n\nconst idempotencyKey = raw.idempotency_key\n  ? String(raw.idempotency_key).replace(/[^A-Za-z0-9._:-]/g, '-').slice(0, 128)\n  : `n8n-${slugSeed}-${Date.now()}`;\n\nreturn [{\n  json: {\n    title,\n    content,\n    excerpt: String(raw.excerpt || '').trim(),\n    language,\n    status,\n    scheduled_at: scheduledAt,\n    categories: Array.isArray(raw.categories) ? raw.categories.map(Number).filter((n) => n > 0) : [],\n    tags: Array.isArray(raw.tags) ? raw.tags.map(Number).filter((n) => n > 0) : [],\n    seo_title: raw.seo_title ? String(raw.seo_title).trim() : '',\n    seo_description: raw.seo_description ? String(raw.seo_description).trim() : '',\n    translation_of: raw.translation_of ? Number(raw.translation_of) : null,\n    image_url: raw.image_url ? String(raw.image_url).trim() : '',\n    image_alt_text: raw.image_alt_text ? String(raw.image_alt_text).trim() : title,\n    image_title: raw.image_title ? String(raw.image_title).trim() : title,\n    image_caption: raw.image_caption ? String(raw.image_caption).trim() : '',\n    idempotency_key: idempotencyKey\n  }\n}];"
+      },
+      "id": "b1a00001-0000-4000-8000-000000000002",
+      "name": "Prepare Article Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -880,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-image-url",
+              "leftValue": "={{ $json.image_url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b1a00001-0000-4000-8000-000000000003",
+      "name": "Has Image URL?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -640,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.image_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "b1a00001-0000-4000-8000-000000000004",
+      "name": "Download Source Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -400,
+        100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://bdlocalshop.com/wp-json/bdls/v1/media",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "alt_text",
+              "value": "={{ $('Prepare Article Payload').item.json.image_alt_text }}"
+            },
+            {
+              "name": "title",
+              "value": "={{ $('Prepare Article Payload').item.json.image_title }}"
+            },
+            {
+              "name": "caption",
+              "value": "={{ $('Prepare Article Payload').item.json.image_caption }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "b1a00001-0000-4000-8000-000000000005",
+      "name": "Upload Media to BDLocalShop",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -160,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_CREDENTIAL_ID",
+          "name": "BDLocalShop API Key Header"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const prepared = $('Prepare Article Payload').first().json;\nconst item = $input.first().json || {};\nconst mediaId = item.data && item.data.media_id ? Number(item.data.media_id) : null;\n\nconst articleBody = {\n  title: prepared.title,\n  content: prepared.content,\n  excerpt: prepared.excerpt,\n  language: prepared.language,\n  status: prepared.status,\n  categories: prepared.categories,\n  tags: prepared.tags\n};\n\nif (mediaId) {\n  articleBody.featured_media = mediaId;\n}\nif (prepared.seo_title) {\n  articleBody.seo_title = prepared.seo_title;\n}\nif (prepared.seo_description) {\n  articleBody.seo_description = prepared.seo_description;\n}\nif (prepared.scheduled_at) {\n  articleBody.scheduled_at = prepared.scheduled_at;\n}\nif (prepared.translation_of) {\n  articleBody.translation_of = prepared.translation_of;\n}\n\nreturn [{\n  json: {\n    status: prepared.status,\n    idempotency_key: prepared.idempotency_key,\n    featured_media_id: mediaId,\n    article_body: articleBody\n  }\n}];"
+      },
+      "id": "b1a00001-0000-4000-8000-000000000006",
+      "name": "Extract Media ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        100,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "publish",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Immediate Publish"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "future",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Scheduled Publish"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "b1a00001-0000-4000-8000-000000000007",
+      "name": "Route Publication Mode",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        340,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://bdlocalshop.com/wp-json/bdls/v1/articles",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.idempotency_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.article_body) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "b1a00001-0000-4000-8000-000000000008",
+      "name": "Create & Publish Immediately",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        60
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_CREDENTIAL_ID",
+          "name": "BDLocalShop API Key Header"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://bdlocalshop.com/wp-json/bdls/v1/articles",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.idempotency_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.article_body) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "b1a00001-0000-4000-8000-000000000009",
+      "name": "Create Scheduled Article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        240
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_CREDENTIAL_ID",
+          "name": "BDLocalShop API Key Header"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://bdlocalshop.com/wp-json/bdls/v1/articles",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.idempotency_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.article_body) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "b1a00001-0000-4000-8000-000000000010",
+      "name": "Create Draft / Pending Article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        420
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_CREDENTIAL_ID",
+          "name": "BDLocalShop API Key Header"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const resp = $input.first().json || {};\nconst article = resp.data || {};\nconst ctx = $('Extract Media ID').first().json;\n\nreturn [{\n  json: {\n    success: true,\n    message: resp.message || 'Article processed successfully.',\n    article_id: article.id || null,\n    status: article.status || ctx.status,\n    language: article.language || ctx.article_body.language,\n    featured_media_id: article.featured_media ? article.featured_media.media_id : ctx.featured_media_id,\n    scheduled_at: article.scheduled_at || null,\n    url: article.url || null,\n    idempotency_key: ctx.idempotency_key\n  }\n}];"
+      },
+      "id": "b1a00001-0000-4000-8000-000000000011",
+      "name": "Format Success Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b1a00001-0000-4000-8000-000000000012",
+      "name": "Return Success Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const errItem = $input.first().json || {};\nconst apiErr = errItem.error || errItem;\n\nreturn [{\n  json: {\n    success: false,\n    code: apiErr.code || 'bdls_n8n_workflow_error',\n    message: apiErr.message || 'Failed to execute BDLocalShop API request after retries.',\n    details: apiErr.details || null\n  }\n}];"
+      },
+      "id": "b1a00001-0000-4000-8000-000000000013",
+      "name": "Handle API Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "b1a00001-0000-4000-8000-000000000014",
+      "name": "Return Error Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        440
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b1a00001-0000-4000-8000-000000000015",
+      "name": "Catch Unhandled Workflow Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        620,
+        640
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Article Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Article Payload": {
+      "main": [
+        [
+          {
+            "node": "Has Image URL?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Image URL?": {
+      "main": [
+        [
+          {
+            "node": "Download Source Image",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract Media ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Source Image": {
+      "main": [
+        [
+          {
+            "node": "Upload Media to BDLocalShop",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle API Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Media to BDLocalShop": {
+      "main": [
+        [
+          {
+            "node": "Extract Media ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle API Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Media ID": {
+      "main": [
+        [
+          {
+            "node": "Route Publication Mode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Publication Mode": {
+      "main": [
+        [
+          {
+            "node": "Create & Publish Immediately",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Scheduled Article",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Draft / Pending Article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create & Publish Immediately": {
+      "main": [
+        [
+          {
+            "node": "Format Success Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle API Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Scheduled Article": {
+      "main": [
+        [
+          {
+            "node": "Format Success Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle API Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Draft / Pending Article": {
+      "main": [
+        [
+          {
+            "node": "Format Success Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle API Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Success Response": {
+      "main": [
+        [
+          {
+            "node": "Return Success Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handle API Error": {
+      "main": [
+        [
+          {
+            "node": "Return Error Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Dhaka",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

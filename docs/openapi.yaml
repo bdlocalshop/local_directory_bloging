@@ -1,0 +1,1416 @@
+openapi: 3.0.3
+info:
+  title: BDLocalShop Publishing API
+  version: 0.1.0
+  description: |
+    External REST API for BDLocalShop (`https://bdlocalshop.com/wp-json/bdls/v1/`),
+    built for automation clients such as n8n, Hermes Agent, and Python applications
+    to manage bilingual (Bangla default, English secondary) articles and WordPress
+    Media Library assets without dashboard access.
+
+    ### Authentication & Security
+    - All protected endpoints require the `X-BDLS-API-Key` HTTP header.
+    - Query-string API credentials are strictly rejected (`401`).
+    - Production deployments require HTTPS (`403` over plain HTTP when WordPress environment is `production`).
+    - Keys are hashed with SHA-256 in `{prefix}bdls_api_keys` and enforced against granular permission scopes, revocation status, expiration dates, and valid WordPress key owner accounts.
+
+    ### Rate Limiting
+    - Authenticated requests: **60 requests / minute** per API key.
+    - Public `GET /health` requests: **30 requests / minute** per client IP.
+    - All responses include `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers (and `Retry-After` on `429`).
+
+    ### Timezone & Scheduling
+    - All scheduling timestamps accept ISO 8601 strings with explicit timezone offset (e.g. `2027-01-15T10:30:00+06:00` or `Z`) and normalize to **`Asia/Dhaka` (+06:00)**.
+
+    ### Idempotency Policy
+    - `POST /articles` supports the `Idempotency-Key` header (`1-128` characters matching `^[A-Za-z0-9._:-]+$`).
+    - Records are scoped per `(api_key_id, method, route, Idempotency-Key)` with SHA-256 payload digests and retained for **24 hours** by default (`idempotency_retention_hours`, configurable `1-168` hours).
+servers:
+  - url: https://bdlocalshop.com/wp-json/bdls/v1
+    description: Production server (HTTPS required)
+  - url: http://localhost/BDLocalShop/wp-json/bdls/v1
+    description: Local XAMPP development server
+tags:
+  - name: Health & Metadata
+    description: Public health check and protected taxonomy/language discovery endpoints
+  - name: Articles
+    description: WordPress native post creation, retrieval, updating, scheduling, and trashing
+  - name: Media
+    description: WordPress Media Library image upload and metadata retrieval
+security:
+  - BdlsApiKey: []
+
+paths:
+  /health:
+    get:
+      tags:
+        - Health & Metadata
+      summary: Public API health check
+      description: |
+        Returns minimal, non-sensitive service availability status. No API key is required.
+        Enforces a per-IP rate limit of 30 requests per minute. Does not expose database
+        credentials, server paths, or PHP/WordPress internal versions.
+      security: []
+      responses:
+        "200":
+          description: Service is operational
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/HealthStatus"
+              example:
+                success: true
+                message: BDLocalShop Publishing API is healthy.
+                data:
+                  status: ok
+                  service: bdlocalshop-publishing-api
+                  version: 0.1.0
+                  timezone: Asia/Dhaka
+                  timestamp: "2026-12-17T16:30:00+00:00"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /languages:
+    get:
+      tags:
+        - Health & Metadata
+      summary: List supported platform languages
+      description: |
+        Returns BDLocalShop supported languages (`bn` default, `en` secondary) and
+        whether Polylang Free is currently active and configured.
+        **Required permission:** `languages:read`
+      responses:
+        "200":
+          description: Supported languages retrieved
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/LanguagesData"
+              example:
+                success: true
+                message: Supported languages retrieved.
+                data:
+                  default_language: bn
+                  polylang_active: true
+                  languages:
+                    - code: bn
+                      name: বাংলা (Bangla)
+                      locale: bn_BD
+                      is_default: true
+                      configured: true
+                    - code: en
+                      name: English
+                      locale: en_US
+                      is_default: false
+                      configured: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /categories:
+    get:
+      tags:
+        - Health & Metadata
+      summary: List article categories
+      description: |
+        Returns paginated WordPress `category` terms ordered alphabetically by name.
+        **Required permission:** `categories:read`
+      parameters:
+        - $ref: "#/components/parameters/TaxonomyPage"
+        - $ref: "#/components/parameters/TaxonomyPerPage"
+        - $ref: "#/components/parameters/TaxonomyHideEmpty"
+        - $ref: "#/components/parameters/TaxonomySearch"
+        - $ref: "#/components/parameters/TaxonomyLanguage"
+      responses:
+        "200":
+          description: Paginated category list
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/TaxonomyPageData"
+              example:
+                success: true
+                message: Categories retrieved.
+                data:
+                  items:
+                    - id: 2
+                      name: Local Business Stories
+                      slug: local-business-stories
+                      description: Features on Bangladeshi local shops and founders.
+                      parent: 0
+                      count: 5
+                      language: bn
+                  pagination:
+                    page: 1
+                    per_page: 20
+                    total: 1
+                    total_pages: 1
+                  filters:
+                    language: null
+                    search: null
+                    hide_empty: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /tags:
+    get:
+      tags:
+        - Health & Metadata
+      summary: List article tags
+      description: |
+        Returns paginated WordPress `post_tag` terms ordered alphabetically by name.
+        **Required permission:** `tags:read`
+      parameters:
+        - $ref: "#/components/parameters/TaxonomyPage"
+        - $ref: "#/components/parameters/TaxonomyPerPage"
+        - $ref: "#/components/parameters/TaxonomyHideEmpty"
+        - $ref: "#/components/parameters/TaxonomySearch"
+        - $ref: "#/components/parameters/TaxonomyLanguage"
+      responses:
+        "200":
+          description: Paginated tag list
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/TaxonomyPageData"
+              example:
+                success: true
+                message: Tags retrieved.
+                data:
+                  items:
+                    - id: 3
+                      name: Dhaka
+                      slug: dhaka
+                      description: Local businesses in Dhaka.
+                      parent: 0
+                      count: 4
+                      language: bn
+                  pagination:
+                    page: 1
+                    per_page: 20
+                    total: 1
+                    total_pages: 1
+                  filters:
+                    language: null
+                    search: null
+                    hide_empty: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /articles:
+    get:
+      tags:
+        - Articles
+      summary: List and filter articles
+      description: |
+        Queries WordPress native posts with pagination, status, language, taxonomy,
+        search, date range, and sorting filters.
+
+        - Default `status=publish` omits internal metadata (`seo`, `translations`) unless `include_internal=true` is explicitly requested.
+        - Non-published statuses (`draft`, `pending`, `future`, `private`, `trash`, `any`) include internal metadata and are restricted to authorized `articles:read` clients.
+        **Required permission:** `articles:read`
+      parameters:
+        - name: page
+          in: query
+          description: 1-indexed page number (minimum `1`).
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: per_page
+          in: query
+          description: Items per page (`1` to `100`).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: status
+          in: query
+          description: Post status filter.
+          schema:
+            type: string
+            enum: [publish, draft, pending, future, private, trash, any]
+            default: publish
+        - name: language
+          in: query
+          description: Language filter (`bn` or `en`). Applied when Polylang Free is active.
+          schema:
+            type: string
+            enum: [bn, en]
+        - name: category
+          in: query
+          description: Category ID (positive integer) or category slug.
+          schema:
+            oneOf:
+              - type: integer
+                minimum: 1
+              - type: string
+        - name: tag
+          in: query
+          description: Tag ID (positive integer) or tag slug.
+          schema:
+            oneOf:
+              - type: integer
+                minimum: 1
+              - type: string
+        - name: search
+          in: query
+          description: Search keywords across post title, content, and excerpt.
+          schema:
+            type: string
+        - name: date_from
+          in: query
+          description: Inclusive lower publication date bound (`YYYY-MM-DD` or ISO 8601 with offset).
+          schema:
+            type: string
+            example: "2026-12-01"
+        - name: date_to
+          in: query
+          description: Inclusive upper publication date bound (`YYYY-MM-DD` or ISO 8601 with offset). Date-only values expand to `23:59:59` Asia/Dhaka.
+          schema:
+            type: string
+            example: "2026-12-31"
+        - name: orderby
+          in: query
+          description: Sort field.
+          schema:
+            type: string
+            enum: [date, modified, title, id]
+            default: date
+        - name: order
+          in: query
+          description: Sort direction.
+          schema:
+            type: string
+            enum: [ASC, DESC]
+            default: DESC
+        - name: include_internal
+          in: query
+          description: Include internal `seo` and `translations` metadata on `publish` articles.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Paginated article list
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ArticleListData"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    post:
+      tags:
+        - Articles
+      summary: Create, publish, or schedule an article
+      description: |
+        Creates a WordPress native post (`post_type = 'post'`) attributed to the API key owner.
+
+        **Required permissions:**
+        - Base scope: `articles:create` (required for `draft` and `pending`).
+        - Additional scope when `status: "publish"`: `articles:publish`.
+        - Additional scope when `status: "future"`: `articles:schedule`.
+
+        Supports `Idempotency-Key` retries (24-hour retention default). Identical retries return `200` with `X-BDLS-Idempotent-Replay: true`; mismatched payloads or concurrent collisions return `409`.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Client-generated idempotency token (`1-128` chars matching `^[A-Za-z0-9._:-]+$`).
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9._:-]{1,128}$"
+            example: n8n-article-20261217-001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArticleCreateRequest"
+            examples:
+              bangla_publish:
+                summary: Immediate Bangla article publication
+                value:
+                  title: ঢাকার ঐতিহ্যবাহী স্থানীয় ব্যবসা
+                  content: <p>স্থানীয় ব্যবসায়ীদের বিশ্বস্ত গল্প।</p>
+                  excerpt: ঢাকার স্থানীয় ব্যবসা পরিচিতি।
+                  language: bn
+                  status: publish
+                  categories: [2]
+                  tags: [3]
+                  featured_media: 15
+                  seo_title: ঢাকার ঐতিহ্যবাহী স্থানীয় ব্যবসা | BDLocalShop
+                  seo_description: স্থানীয় ব্যবসার নির্ভরযোগ্য পরিচিতি।
+              english_scheduled_translation:
+                summary: Scheduled English translation linked to Bangla post
+                value:
+                  title: Traditional Local Businesses of Dhaka
+                  content: <p>Trusted stories from local Dhaka entrepreneurs.</p>
+                  language: en
+                  status: future
+                  scheduled_at: "2027-01-15T10:30:00+06:00"
+                  categories: [2]
+                  tags: [3]
+                  featured_media: 15
+                  translation_of: 42
+      responses:
+        "200":
+          description: Idempotent replay — returns existing article created by the original request
+          headers:
+            X-BDLS-Idempotent-Replay:
+              description: Always `true` when returned from the idempotency store.
+              schema:
+                type: string
+                enum: ["true"]
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ArticleInternal"
+        "201":
+          description: Article created successfully
+          headers:
+            Location:
+              description: Canonical REST URI of the created article.
+              schema:
+                type: string
+                format: uri
+            X-BDLS-Idempotency-Retention:
+              description: Retention TTL in seconds when an `Idempotency-Key` header was supplied.
+              schema:
+                type: integer
+                example: 86400
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ArticleInternal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /articles/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ArticleId"
+
+    get:
+      tags:
+        - Articles
+      summary: Retrieve a single article by ID
+      description: |
+        Retrieves full details for an article.
+
+        - Published articles omit internal `seo` and `translations` metadata unless `include_internal=true` is passed.
+        - Draft, pending, future, private, and trashed articles include internal metadata for authorized `articles:read` clients.
+        **Required permission:** `articles:read`
+      parameters:
+        - name: include_internal
+          in: query
+          description: Include internal `seo` and `translations` fields for published articles.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Article retrieved successfully
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        oneOf:
+                          - $ref: "#/components/schemas/ArticlePublic"
+                          - $ref: "#/components/schemas/ArticleInternal"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    put:
+      tags:
+        - Articles
+      summary: Partially or fully update an existing article
+      description: |
+        Updates only the fields present in the request payload; omitted fields remain unchanged.
+        Trashed articles cannot be updated (`409 bdls_article_trashed`).
+
+        **Required permissions:**
+        - Base scope: `articles:update`.
+        - Additional scope when setting `status: "publish"`: `articles:publish`.
+        - Additional scope when setting `status: "future"`, rescheduling with `scheduled_at`, or cancelling a future schedule via `scheduled_at: null`: `articles:schedule`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArticleUpdateRequest"
+            examples:
+              partial_title_and_seo:
+                summary: Partial title update (preserves content, categories, media, SEO description)
+                value:
+                  title: সংশোধিত শিরোনাম
+                  seo_title: সংশোধিত SEO শিরোনাম | BDLocalShop
+              reschedule:
+                summary: Reschedule future publication time
+                value:
+                  status: future
+                  scheduled_at: "2027-02-01T14:00:00+06:00"
+              cancel_schedule:
+                summary: Cancel scheduled publication and return to draft
+                value:
+                  scheduled_at: null
+      responses:
+        "200":
+          description: Article updated successfully
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ArticleInternal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    delete:
+      tags:
+        - Articles
+      summary: Move an article to WordPress trash
+      description: |
+        Moves an existing WordPress post to the `trash` status and clears any pending
+        `publish_future_post` cron event. Permanent deletion (`force=true`) is disabled in v1.0 (`422`).
+        Repeating `DELETE` on an already-trashed article safely returns `200` with `already_trashed: true`.
+        **Required permission:** `articles:delete`
+      parameters:
+        - name: force
+          in: query
+          required: false
+          description: Permanent deletion flag — disabled in v1.0; passing `true` returns `422`.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Article moved to trash (or already in trash)
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ArticleTrashResult"
+              example:
+                success: true
+                message: Article moved to trash.
+                data:
+                  id: 42
+                  status: trash
+                  already_trashed: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /media:
+    post:
+      tags:
+        - Media
+      summary: Upload an image to WordPress Media Library
+      description: |
+        Accepts a `multipart/form-data` image upload (`jpg`, `jpeg`, `png`, `webp`) up to
+        the configured `max_upload_mb` size limit (default 5 MB). Validates extension, file size,
+        and detected binary MIME type, registers the image using WordPress Media Library APIs,
+        and returns a `media_id` usable as `featured_media` on `POST /articles` or `PUT /articles/{id}`.
+        **Required permission:** `media:upload` (and API key owner must hold WordPress `upload_files` capability).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Image file (`jpg`, `jpeg`, `png`, or `webp`).
+                alt_text:
+                  type: string
+                  description: Accessible image alt text (`_wp_attachment_image_alt`).
+                title:
+                  type: string
+                  description: Media attachment title (defaults to sanitized filename).
+                caption:
+                  type: string
+                  description: Media attachment caption (`post_excerpt`).
+      responses:
+        "201":
+          description: Image uploaded and registered in WordPress Media Library
+          headers:
+            Location:
+              description: Canonical REST URI of the uploaded media attachment.
+              schema:
+                type: string
+                format: uri
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/MediaItem"
+              example:
+                success: true
+                message: Media uploaded successfully.
+                data:
+                  media_id: 15
+                  url: https://bdlocalshop.com/wp-content/uploads/2026/12/dhaka-shop.webp
+                  filename: dhaka-shop.webp
+                  mime_type: image/webp
+                  alt_text: Local bookstore storefront in Dhaka
+                  title: Dhaka Shop Storefront
+                  caption: Verified local shop photo.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /media/{id}:
+    get:
+      tags:
+        - Media
+      summary: Retrieve Media Library attachment details
+      description: |
+        Returns attachment metadata for a WordPress Media Library item.
+        **Required permission:** `media:read`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: WordPress media attachment ID.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Media metadata retrieved
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/MediaItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+components:
+  securitySchemes:
+    BdlsApiKey:
+      type: apiKey
+      in: header
+      name: X-BDLS-API-Key
+      description: API key created under WordPress Admin → BD Local Shop → API Management.
+
+  headers:
+    RateLimitLimit:
+      description: Maximum requests allowed in the current 60-second window.
+      schema:
+        type: integer
+        example: 60
+    RateLimitRemaining:
+      description: Remaining requests in the current window.
+      schema:
+        type: integer
+        example: 59
+    RateLimitReset:
+      description: Unix epoch timestamp when the current rate-limit window resets.
+      schema:
+        type: integer
+        example: 1797504000
+    RetryAfter:
+      description: Seconds to wait before retrying after a `429` rate-limit response.
+      schema:
+        type: integer
+        example: 42
+
+  parameters:
+    ArticleId:
+      name: id
+      in: path
+      required: true
+      description: WordPress article post ID.
+      schema:
+        type: integer
+        minimum: 1
+    TaxonomyPage:
+      name: page
+      in: query
+      description: 1-indexed page number.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    TaxonomyPerPage:
+      name: per_page
+      in: query
+      description: Number of items per page (`1` to `100`).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    TaxonomyHideEmpty:
+      name: hide_empty
+      in: query
+      description: Exclude terms with zero assigned posts.
+      schema:
+        type: boolean
+        default: false
+    TaxonomySearch:
+      name: search
+      in: query
+      description: Filter terms by name or slug substring.
+      schema:
+        type: string
+    TaxonomyLanguage:
+      name: language
+      in: query
+      description: Optional language filter (`bn` or `en`). Applied when Polylang Free is active.
+      schema:
+        type: string
+        enum: [bn, en]
+
+  responses:
+    BadRequest:
+      description: Malformed request body or missing multipart file
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/RateLimitLimit"
+        X-RateLimit-Remaining:
+          $ref: "#/components/headers/RateLimitRemaining"
+        X-RateLimit-Reset:
+          $ref: "#/components/headers/RateLimitReset"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            success: false
+            code: bdls_invalid_json
+            message: Request body must contain valid JSON.
+    Unauthorized:
+      description: Missing, invalid, revoked, expired, or query-passed API key
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            success: false
+            code: bdls_missing_api_key
+            message: Missing X-BDLS-API-Key authentication header.
+    Forbidden:
+      description: Insufficient API key permission scope, missing WP capability, or HTTP in production
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            success: false
+            code: bdls_insufficient_permissions
+            message: "API key lacks required permission: articles:publish."
+    NotFound:
+      description: Requested article or media item was not found
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/RateLimitLimit"
+        X-RateLimit-Remaining:
+          $ref: "#/components/headers/RateLimitRemaining"
+        X-RateLimit-Reset:
+          $ref: "#/components/headers/RateLimitReset"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            success: false
+            code: bdls_article_not_found
+            message: Article 999 was not found.
+    Conflict:
+      description: Idempotency payload mismatch/in-progress lock or trashed article update attempt
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/RateLimitLimit"
+        X-RateLimit-Remaining:
+          $ref: "#/components/headers/RateLimitRemaining"
+        X-RateLimit-Reset:
+          $ref: "#/components/headers/RateLimitReset"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            success: false
+            code: bdls_idempotency_conflict
+            message: Idempotency-Key has already been used with a different request payload.
+    PayloadTooLarge:
+      description: Uploaded file exceeds configured max_upload_mb limit
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/RateLimitLimit"
+        X-RateLimit-Remaining:
+          $ref: "#/components/headers/RateLimitRemaining"
+        X-RateLimit-Reset:
+          $ref: "#/components/headers/RateLimitReset"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            success: false
+            code: bdls_file_too_large
+            message: Uploaded file exceeds maximum allowed size of 5242880 bytes.
+    ValidationError:
+      description: Validation failed for one or more fields or query parameters
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/RateLimitLimit"
+        X-RateLimit-Remaining:
+          $ref: "#/components/headers/RateLimitRemaining"
+        X-RateLimit-Reset:
+          $ref: "#/components/headers/RateLimitReset"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            success: false
+            code: bdls_validation_failed
+            message: Article validation failed.
+            details:
+              title: Article title is required and cannot be empty.
+    RateLimited:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            success: false
+            code: bdls_rate_limit_exceeded
+            message: Rate limit exceeded. Please retry after the reset window.
+            details:
+              limit: 60
+              retry_after: 42
+    InternalError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            success: false
+            code: bdls_internal_error
+            message: An unexpected internal error occurred.
+
+  schemas:
+    SuccessEnvelope:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          nullable: true
+
+    ErrorEnvelope:
+      type: object
+      required: [success, code, message]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        code:
+          type: string
+          example: bdls_validation_failed
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+
+    HealthStatus:
+      type: object
+      required: [status, service, version, timezone, timestamp]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        service:
+          type: string
+          example: bdlocalshop-publishing-api
+        version:
+          type: string
+          example: 0.1.0
+        timezone:
+          type: string
+          example: Asia/Dhaka
+        timestamp:
+          type: string
+          format: date-time
+
+    LanguageDescriptor:
+      type: object
+      required: [code, name, locale, is_default, configured]
+      properties:
+        code:
+          type: string
+          enum: [bn, en]
+        name:
+          type: string
+        locale:
+          type: string
+        is_default:
+          type: boolean
+        configured:
+          type: boolean
+
+    LanguagesData:
+      type: object
+      required: [default_language, polylang_active, languages]
+      properties:
+        default_language:
+          type: string
+          enum: [bn, en]
+        polylang_active:
+          type: boolean
+        languages:
+          type: array
+          items:
+            $ref: "#/components/schemas/LanguageDescriptor"
+
+    PaginationMeta:
+      type: object
+      required: [page, per_page, total, total_pages]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        per_page:
+          type: integer
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+        total_pages:
+          type: integer
+          minimum: 0
+
+    TermItem:
+      type: object
+      required: [id, name, slug, description, parent, count, language]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        parent:
+          type: integer
+        count:
+          type: integer
+        language:
+          type: string
+          nullable: true
+
+    TaxonomyPageData:
+      type: object
+      required: [items, pagination, filters]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TermItem"
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+        filters:
+          type: object
+          properties:
+            language:
+              type: string
+              nullable: true
+            search:
+              type: string
+              nullable: true
+            hide_empty:
+              type: boolean
+
+    MediaItem:
+      type: object
+      required: [media_id, url, filename, mime_type, alt_text, title, caption]
+      properties:
+        media_id:
+          type: integer
+        url:
+          type: string
+          format: uri
+        filename:
+          type: string
+        mime_type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+        alt_text:
+          type: string
+        title:
+          type: string
+        caption:
+          type: string
+
+    SEOMetadata:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+
+    ArticlePublic:
+      type: object
+      required:
+        - id
+        - title
+        - slug
+        - content
+        - excerpt
+        - status
+        - language
+        - categories
+        - tags
+        - featured_media
+        - published_at
+        - scheduled_at
+        - modified_at
+        - url
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        slug:
+          type: string
+        content:
+          type: string
+        excerpt:
+          type: string
+        status:
+          type: string
+          enum: [draft, pending, publish, future, private, trash]
+        language:
+          type: string
+          nullable: true
+          enum: [bn, en, null]
+        categories:
+          type: array
+          items:
+            type: integer
+        tags:
+          type: array
+          items:
+            type: integer
+        featured_media:
+          allOf:
+            - $ref: "#/components/schemas/MediaItem"
+          nullable: true
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        scheduled_at:
+          type: string
+          format: date-time
+          nullable: true
+        modified_at:
+          type: string
+          format: date-time
+          nullable: true
+        url:
+          type: string
+          format: uri
+
+    ArticleInternal:
+      allOf:
+        - $ref: "#/components/schemas/ArticlePublic"
+        - type: object
+          properties:
+            seo:
+              $ref: "#/components/schemas/SEOMetadata"
+            translations:
+              type: object
+              additionalProperties:
+                type: integer
+              description: Map of language code (`bn`, `en`) to linked WordPress post ID.
+
+    ArticleListData:
+      type: object
+      required: [items, pagination, filters]
+      properties:
+        items:
+          type: array
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/ArticlePublic"
+              - $ref: "#/components/schemas/ArticleInternal"
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+        filters:
+          type: object
+          additionalProperties: true
+
+    ArticleCreateRequest:
+      type: object
+      required: [title, content]
+      properties:
+        title:
+          type: string
+          minLength: 1
+        content:
+          type: string
+          minLength: 1
+          description: HTML or Gutenberg block content (sanitized via `wp_kses_post`).
+        excerpt:
+          type: string
+        language:
+          type: string
+          enum: [bn, en]
+          default: bn
+        status:
+          type: string
+          enum: [draft, pending, publish, future]
+          default: draft
+        categories:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+        tags:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+        featured_media:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: WordPress attachment ID from `POST /media` (`0` or `null` clears).
+        seo_title:
+          type: string
+        seo_description:
+          type: string
+        seo:
+          $ref: "#/components/schemas/SEOMetadata"
+        scheduled_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Required future ISO 8601 timestamp with offset when `status` is `future`.
+          example: "2027-01-15T10:30:00+06:00"
+        translation_of:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: Existing article ID in the opposite language to link via Polylang.
+        translations:
+          type: object
+          additionalProperties:
+            type: integer
+          description: Optional alternative language-to-post-ID map to resolve `translation_of`.
+
+    ArticleUpdateRequest:
+      type: object
+      description: Partial or full article update payload; at least one field must be supplied.
+      properties:
+        title:
+          type: string
+          minLength: 1
+        content:
+          type: string
+        excerpt:
+          type: string
+        language:
+          type: string
+          enum: [bn, en]
+        status:
+          type: string
+          enum: [draft, pending, publish, future]
+        categories:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+        tags:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+        featured_media:
+          type: integer
+          nullable: true
+          minimum: 0
+        seo_title:
+          type: string
+        seo_description:
+          type: string
+        seo:
+          $ref: "#/components/schemas/SEOMetadata"
+        scheduled_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Future ISO 8601 date with offset to schedule/reschedule, or `null` to cancel scheduling back to `draft`.
+        translation_of:
+          type: integer
+          nullable: true
+          minimum: 1
+        translations:
+          type: object
+          additionalProperties:
+            type: integer
+
+    ArticleTrashResult:
+      type: object
+      required: [id, status, already_trashed]
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+          enum: [trash]
+        already_trashed:
+          type: boolean
