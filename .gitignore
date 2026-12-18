@@ -46,6 +46,7 @@ node_modules/
 *.tmp
 *.bak
 *.zip
+*.sql
 
 # OS and IDE files
 .DS_Store
